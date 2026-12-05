@@ -7,8 +7,8 @@ All records, issue summaries, lot identifiers, environmental parameters, approva
 ## 1. Live Linked Rehearsal on Any `Done` Jira Issue (`CQ-20` — Free Jira Edit + Project Drift Radar)
 
 0. **Step 0 — Open the Still Supported issue panel (`View app actions`)**
-   - On any Jira work item, click the **Apps** icon (**`View app actions`**) beneath the issue summary and select **Still Supported** *(or open **Apps → Release Readiness & Drift Radar** in the Jira project sidebar to inspect project readiness or jump to a recent work item in 1 click)*.
-   - Works out of the box on a brand-new **Jira-only** project with **no Confluence linked** (`discoverTeamworkContext` cleanly falls back to Jira REST `issuelinks`) and **no Rovo required** (`rovo.isEnabled()` hides the Rovo header button cleanly when Rovo is inactive on a site).
+   - On any Jira work item, click the **Apps** icon (**`View app actions`**) beneath the issue summary and select **Still Supported** *(or open the **Release Readiness & Drift Radar** tab in your Jira project's navigation to inspect project readiness or jump to a tracked case in 1 click)*.
+   - The core flow works on a brand-new **Jira-only** project with **no Confluence linked** (`discover-teamwork-context` answers from Jira issue links when Teamwork Graph returns nothing usable) and **no Rovo activation** (the Rovo header button did not appear in our 5 December 2026 test). Atlassian MCP tools need a site admin to click **Enable tools** first (see the README's *Atlassian MCP setup*).
 1. **Prepare any closed (`Done`) Jira work item assigned to your account**
    - No custom Jira label or workflow scheme is required. If you open a fresh unassigned or `To Do` ticket first, Still Supported displays a 2-item readiness checklist (**1. Assigned Custodian** + **2. Closed Work Item (`Done`)**); assign the issue to yourself, transition it to **Done**, and click **Refresh** in the Still Supported top bar.
 2. **Seed the baseline case and linked laboratory ticket (`@1`)**
@@ -29,14 +29,13 @@ All records, issue summaries, lot identifiers, environmental parameters, approva
      - `D6-effectiveness` and `D8` flip to `TO REVIEW` (`status: "DECISIONS_REQUIRE_REVIEW"`, `2 DECISIONS TO REVIEW`); `D6-implementation` remains `SUPPORTED` (`LABEL-WORK@1` is unchanged).
      - `customer-CL20` displays `CITES @1` (`CITES EARLIER VERSION`), preserving historical customer acceptance verbatim.
      - Any previously built handover snapshot is flagged `STALE` until explicitly regenerated via **Rebuild Handover Draft**.
-     - `releaseGate` flips to `BLOCKED` in both the work-item cockpit (`Decision Support → Support Status`) and the project-level **Release Readiness & Drift Radar**.
-4. **Inspect read-only via Redline Diff, Project Drift Radar, Teamwork Graph, Rovo & Atlassian MCP (`0` AI Writes)**
-   - **Tab 2 (`Evidence & Redline Diff`)**: Inspect the word-level LCS redline (`#FFD5D2` removals / `#BAF3DB` additions) highlighting your exact Jira text edit, the **Quantitative Drift Detector** (`24 cartons → 15 cartons (-37.5%)`, `24 cartons → quantity removed`, `-20 °C → +5 °C (+25 °C)`, etc.), UTF-8 SHA-256 version digests, `Actor: [jira-trigger]`, and live **Jira + Atlassian Teamwork Graph** context (`stillsupported_workItemContext`, Jira `issuelinks`, Confluence `/remotelink` SOP pages, and Atlassian Goals).
-   - **Project Page (`Apps → Release Readiness & Drift Radar`)**: Inspect **`Tracked cases visible to you`** (bounded scan of up to `50` recent JQL work items + `25` indexed cases: `Issue`, `Jira Status`, `Release Gate`, `Decisions To Review`, `Latest Drift` ordered by newest receipt timestamp, and 1-click navigation; empty or partial scans report `NOT ASSESSED`, never falsely green).
-   - **Rovo Agent (`Still Supported Inspector`, when Rovo is enabled on your site)**: Click **Ask Rovo Inspector** in the cockpit header (or open Rovo Chat) and run any 1-click zero-input conversation starter.
-   - **Atlassian Remote MCP (`still-supported-mcp`)**: From Claude Code, Cursor, or Rovo Studio, invoke the read-only `GET` tools `inspect-decision-support`, `diff-evidence-versions`, and `discover-teamwork-context` (see [`skills/still-supported-mcp/SKILL.md`](skills/still-supported-mcp/SKILL.md)).
+     - The work-item panel flags `2 DECISIONS TO REVIEW`, the project-level **Release Readiness & Drift Radar** shows `RELEASE GATE: BLOCKED`, and MCP returns `releaseGate: "BLOCKED"`. *(The right-hand Decision Support glance refreshes on page reload.)*
+4. **Inspect read-only via Redline Diff, Project Drift Radar & Atlassian MCP**
+   - **Tab 2 (`Evidence & Redline Diff`)**: Inspect the word-level LCS redline (`#FFD5D2` removals / `#BAF3DB` additions) highlighting your exact Jira text edit, its numeric drift (such as `24 cartons -> 15 cartons (-37.5%)`; the **Quantitative Drift Detector** itself is in Tab 1), UTF-8 SHA-256 version digests, `Actor: [jira-trigger]`, and linked Jira issues (a Teamwork Graph lookup is attempted; on our fresh Jira-only test site it answered from Jira issue links, status `fallback-jira-rest`).
+   - **Project tab (`Release Readiness & Drift Radar`)**: Inspect **`Tracked cases visible to you`** (bounded scan of up to `50` recent JQL work items + `25` indexed cases: `Issue`, `Jira Status`, `Release Gate`, `Decisions To Review`, `Latest Drift` ordered by newest receipt timestamp, and 1-click navigation; empty or partial scans report `NOT ASSESSED`, never falsely green).
+   - **Atlassian Remote MCP (`still-supported-mcp`)**: After a site admin clicks **Enable tools** (README, *Atlassian MCP setup*), any MCP client with OAuth 2.1 can invoke the read-only tools `inspect-decision-support`, `diff-evidence-versions`, and `discover-teamwork-context` (see [`skills/still-supported-mcp/SKILL.md`](skills/still-supported-mcp/SKILL.md)).
 5. **Sign explicit human dispositions (`Tab 3 — Examine & Sign`)**
-   - Click **Assume Supplier Reviewer Role** to satisfy separation-of-duties enforcement.
+   - Click **Assume Supplier Reviewer Role** to take the reviewer role. For evaluation, one account can hold every role: separation of duties is not enforced.
    - Select both decisions under review and record explicit dispositions on `@current` (`SCAN-RUN@2`):
      - **`D6-effectiveness`** → **`Withdraw support (scope no longer established)`** (`withdraw-support`)
        - *Sample rationale*: `SCAN-RUN@2 narrows verified -20 °C cold-storage coverage below the 24-carton baseline cited at closure. Withdraw support for the 24-carton cold-storage effectiveness claim while keeping LABEL-WORK@1 and hold H20 in place.`
@@ -45,7 +44,7 @@ All records, issue summaries, lot identifiers, environmental parameters, approva
    - Click **Sign & Record Explicit Dispositions**.
    - **Resulting state**: Top bar displays `SUPPORT WITHDRAWN · CLOSURE REOPENED`, and `inspect-decision-support` returns `status: "SUPPORT_WITHDRAWN_OR_REOPENED"` with `releaseGate: "BLOCKED"` (`supplierToReviewCount: 0`, `supplierWithdrawnOrReopenedCount: 2`).
 6. **Export the SHA-256 Audit Evidence Pack & verify GDPR controls (`Tab 4`)**
-   - Click **Generate / Verify Audit Pack** to preview or download the canonical **SHA-256 Audit Evidence Pack** (`.json`, `.md`, printable `.html`) mapped to ISO 13485, IATF 16949 8D, and SOC 2.
+   - Click **Generate / Verify Audit Pack** to generate and verify the canonical SHA-256 audit pack (`.json`, `.md`, printable `.html`). It references the standards it is meant to support (ISO 13485, IATF 16949, SOC 2); it is not a certified mapping.
    - Exercise self-service privacy controls:
      - **Erase my account ID (`[erased]`)**: replaces your Atlassian `accountId` with `[erased]` across stored case events while keeping the technical audit evidence intact.
      - **Erase this stored case (`CASE_ERASED`)**: purges all case data from Forge KVS, removes the case from the project radar index, and leaves an empty cryptographic tombstone rejecting stale browser tabs.
@@ -66,7 +65,7 @@ Still Supported's numeric drift detector is 100% deterministic (zero LLM guesswo
 
 ## 2. Synthetic Counterexamples (`CQ-18`, `CQ-19`, `CQ-20`)
 
-Still Supported ships three complementary synthetic cases illustrating how the epistemic engine separates supported baselines, harmless editorial corrections, and material scope or measurement invalidations:
+This walkthrough outlines three synthetic scenarios: a supported baseline, a typo fix with no prior numeric shift from version 1 (0 numeric shifts, still sent to a reviewer with nothing preselected), and a numeric scope contraction (the CQ-18 and CQ-19 fixtures below were not replayed live; the isolated typo-fix path was verified manually on a seeded case):
 
 | Case | How to Load on a `Done` Issue | Evidence Shift | Quantitative Drift | Expected Epistemic & Release-Gate Outcome |
 |---|---|---|---|---|

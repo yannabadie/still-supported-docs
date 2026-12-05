@@ -1,6 +1,6 @@
 ---
 name: still-supported-mcp
-description: Inspect epistemic decision support, compute word-level evidence redline diffs with quantitative drift detection, and discover linked Atlassian Teamwork Graph context on regulated Jira issues via the Forge-native `still-supported-mcp` (`rovo:mcp`) server. Use from Claude Code, Cursor, Rovo Studio, or any MCP-compatible client whenever reviewing ISO 13485 CAPA, IATF 16949 8D, aerospace MRB, clinical, or SOC 2 change/closure records in Jira.
+description: Inspect whether signed decisions on a closed Jira work item are still supported by their current evidence, compute word-level evidence redlines with quantitative drift, and list linked Jira context, through the Forge-native `still-supported-mcp` (`rovo:mcp`) server. Use with any MCP client that supports OAuth 2.1 when reviewing CAPA or 8D closure records in Jira.
 ---
 
 # Still Supported MCP Skill (`still-supported-mcp`)
@@ -9,20 +9,20 @@ Still Supported exposes a native Atlassian Forge MCP server (`rovo:mcp` module k
 
 ## Core Epistemic Safety Invariant ("AI Inspects, Humans Sign")
 
-All three MCP tools are **strictly read-only (`actionVerb: GET`, 0 AI writes)** and execute under the signed-in user's Jira and Teamwork Graph permissions:
+All three MCP tools are **strictly read-only (`actionVerb: GET`, 0 AI writes)** and execute under the signed-in user's Jira permissions:
 1. **Zero silent Jira writes**: MCP tools never transition Jira status, overwrite descriptions, or post unapproved comments.
 2. **Zero AI sign-offs**: MCP tools never record or renew supplier quality dispositions (`D6-effectiveness`, `D8`) or customer acceptances. Only an authenticated human reviewer inside Jira can sign a disposition on `@current` evidence.
-3. **Deterministic cryptographic verification**: Every evidence version and audit summary includes deterministic UTF-8 SHA-256 digests, explicit `releaseGate` (`CLEAR` vs `BLOCKED`), and exact `@version` citations.
+3. **Re-verifiable digests**: The audit summary carries a SHA-256 digest (`auditDigestSha256`), an explicit `releaseGate` (`CLEAR` or `BLOCKED`) on initialized cases, and `@version` citations.
 
 ---
 
-## Connecting from Claude Code, Cursor, or Rovo Studio
+## Connecting an MCP client
 
-### 1. Rovo Studio / Atlassian Cloud (Zero-Config)
-When Still Supported `2.2` (Forge Production `[3.x]`) is installed on your Jira Cloud site, both **`Still Supported Inspector`** (`rovo:agent`) and **`Still Supported MCP`** (`rovo:mcp`) are automatically registered in your Atlassian site's Rovo catalog.
+**MCP exposure is off after install.** A site admin must enable it once: in Atlassian Administration, open your site's **Connected apps** page, select **Still Supported**, find **Expose tools to MCP-compatible apps**, click **Enable tools** and confirm. Atlassian then warns that this "gives access to perform any action the app is capable of, on behalf of users"; the app exposes only the three read-only tools below.
 
-### 2. Claude Code / Cursor (Streamable HTTP Forge MCP Endpoint)
-**Prerequisite**: Install Still Supported on **Jira** (single site installation so Rovo and MCP read the Jira KVS partition) and enable external MCP exposure in **Atlassian Administration** (`Site settings -> Connected apps -> Still Supported -> Enable tools`). On first invocation, your MCP client completes standard Atlassian OAuth 2.1 PKCE consent (`resource: https://mcp.atlassian.com/forge/a02e8917-1f2e-4737-a4d5-5a858b729799`).
+On first use, your MCP client completes Atlassian's OAuth 2.1 consent (PKCE, dynamic client registration; `resource: https://mcp.atlassian.com/forge/a02e8917-1f2e-4737-a4d5-5a858b729799`). The consent screen lists "Read, Write, and Search"; `tools/list` returns only the three read-only tools below, each annotated `readOnlyHint: true` and `destructiveHint: false`.
+
+### Client configuration examples (not yet verified on a fresh site)
 
 #### Claude Code CLI (1-liner)
 ```bash
@@ -41,8 +41,6 @@ claude mcp add --transport http still-supported https://mcp.atlassian.com/forge/
 }
 ```
 
-*(Optional)* To pair Still Supported's epistemic audit tools with Atlassian's first-party Jira/Confluence Rovo MCP tools in the same workspace, add `"atlassian-rovo": { "type": "http", "url": "https://mcp.atlassian.com/v2/mcp" }` alongside `"still-supported"`.
-
 ---
 
 ## Available MCP Tools (3 Read-Only `GET` Tools)
@@ -53,10 +51,10 @@ Returns the complete epistemic support and release-gate projection for a Jira wo
   - `issueKey` (`string`, optional in Rovo Jira issue context; pass explicitly in external MCP clients, e.g. `"KAN-3"`).
 - **Returns**:
   - `status`: `"ALL_DECISIONS_SUPPORTED"` | `"DECISIONS_REQUIRE_REVIEW"` | `"SUPPORT_WITHDRAWN_OR_REOPENED"` | `"UNINITIALIZED"` | `"CASE_ERASED"`
-  - `releaseGate`: `"CLEAR"` | `"BLOCKED"` (remains `"BLOCKED"` with explicit `blockingReasons[]` both when evidence advances past signed citations AND when a reviewer signs `withdraw-support` or `reopen-review`).
+  - `releaseGate`: `"CLEAR"` | `"BLOCKED"` on an initialized case. It is `"BLOCKED"` both when evidence advances past signed citations (`DECISIONS_REQUIRE_REVIEW`) and after a reviewer signs `Withdraw support (scope no longer established)` or `Reopen closure review (prerequisite or scope broken)` (`SUPPORT_WITHDRAWN_OR_REOPENED`). It returns to `"CLEAR"` (`ALL_DECISIONS_SUPPORTED`) once a reviewer maintains both D6 and D8 on `@current`. **If `releaseGate` is missing from a response, treat the issue as NOT ASSESSED, never as clear.**
   - `supplierToReviewCount` & `supplierWithdrawnOrReopenedCount`.
   - `decisions[]`: each supplier and customer decision with `review` (`"CURRENT"`, `"TO REVIEW"`, or `"CITES EARLIER VERSION"`), `basisComparison` (`citedVersion` vs `currentVersion`), `brokenPrerequisites` (e.g. `D6-effectiveness` breaking `D8`), and `currentDisposition`.
-  - `changedEvidence[]`: multi-version records with SHA-256 digests and `quantitativeDrift` (`24 cartons -> 12 cartons (-50%)`).
+  - `changedEvidence[]`: multi-version records with SHA-256 digests and `quantitativeDrift` (`24 cartons -> 15 cartons (-37.5%)`).
   - `handover`: `{ status: "CURRENT" | "STALE" | "NOT_GENERATED", stale, snapshotRevision, currentRevision }`.
   - `auditDigestSha256`: canonical SHA-256 digest of the ISO 13485 / IATF 16949 / SOC 2 Audit Pack.
 
@@ -68,10 +66,10 @@ Computes a deterministic word-level Longest Common Subsequence (LCS) redline dif
 - **Returns**:
   - `fromVersion`, `toVersion`, `before` & `after` bodies + `sha256` digests.
   - `inlineRedline`: compact inline redline (`[-removed-]{+added+}`) optimized for LLM token efficiency.
-  - `quantitativeDrift`: `{ hasQuantitativeDrift, shiftCount, headline, shifts: [{ metric, before, after, delta, pctChange }] }` — cleanly separating editorial typo fixes (`0` numeric shifts) from quantitative scope contractions (`24 -> 12`, `-50%`).
+  - `quantitativeDrift`: `{ hasQuantitativeDrift, shiftCount, headline, shifts: [{ metric, before, after, delta, pctChange }] }` — cleanly separating editorial typo fixes (`0` numeric shifts) from quantitative scope contractions (`24 -> 15`, `-37.5%`).
 
 ### 3. `discover-teamwork-context`
-Queries Jira `issuelinks`, Jira `remotelink` Confluence SOP pages, and Atlassian Teamwork Graph (`api.asUser().requestTeamworkGraph` curated query `stillsupported_workItemContext`) around the work item.
+Lists the Jira work items linked to the issue, then queries Atlassian Teamwork Graph. When Teamwork Graph returns nothing usable, the tool answers from Jira links and reports `teamworkGraph.status: "fallback-jira-rest"`. That is what our fresh Jira-only test site returned on 5 December 2026. Report graph context only when the status is `"connected"`.
 - **Input**:
   - `issueKey` (`string`, e.g. `"KAN-3"`).
 - **Returns**:
@@ -87,9 +85,19 @@ When a user asks *"Is KAN-3 still safe to ship / close?"* or *"What changed afte
 1. Call **`inspect-decision-support`** with `{ "issueKey": "KAN-3" }`.
 2. Check `releaseGate` (`"CLEAR"` vs `"BLOCKED"`), `status` (`"DECISIONS_REQUIRE_REVIEW"` vs `"SUPPORT_WITHDRAWN_OR_REOPENED"` vs `"ALL_DECISIONS_SUPPORTED"`), and `blockingReasons`.
 3. If `changedEvidence.length > 0`, call **`diff-evidence-versions`** for each changed `recordId` (e.g. `"SCAN-RUN"`).
-4. Call **`discover-teamwork-context`** with `{ "issueKey": "KAN-3" }` to check linked laboratory Jira tickets, SOP Confluence pages, and quality Goals.
+4. Call **`discover-teamwork-context`** with `{ "issueKey": "KAN-3" }` to check linked laboratory Jira tickets.
 5. Report clearly:
    - Whether `releaseGate` is `CLEAR` or `BLOCKED` (distinguishing unreviewed `TO REVIEW` decisions from explicitly signed `WITHDRAWN / REOPENED` dispositions).
    - Whether historical customer acceptance (`CITES EARLIER VERSION`) predates the latest evidence.
-   - Exact quantitative shifts (`24 cartons -> 12 cartons (-50%)`) vs editorial-only revisions (`0` numeric shifts) and SHA-256 digests.
+   - Exact quantitative shifts (`24 cartons -> 15 cartons (-37.5%)`) vs editorial-only revisions (`0` numeric shifts) and SHA-256 digests.
    - Remind the human reviewer to open the **Still Supported** cockpit in Jira (`Examine & Sign` tab) when a human disposition is needed.
+
+---
+
+## Troubleshooting
+
+- **No tools returned or the server refuses the call**: check that a site admin has clicked **Enable tools** (see *Connecting an MCP client*).
+- **Authentication error**: reconnect the client and complete the OAuth consent again.
+
+Example (fresh Jira-only site, version 3.1.0, 5 December 2026), after the lab edit and the reviewer's Withdraw / Reopen signature:
+`inspect-decision-support` → `status: "SUPPORT_WITHDRAWN_OR_REOPENED"`, `releaseGate: "BLOCKED"`, `auditDigestSha256` equal to the SHA-256 of the audit pack generated in the panel's Tab 4 after that signature. `diff-evidence-versions` → `inlineRedline` containing `"[-24-]{+15+}"`. Before the signature, the status is `"DECISIONS_REQUIRE_REVIEW"` and `releaseGate` is already `"BLOCKED"`. In a second test the same day, after the reviewer maintained both decisions on `@current` instead: `status: "ALL_DECISIONS_SUPPORTED"`, `releaseGate: "CLEAR"`.
