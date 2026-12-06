@@ -5,14 +5,14 @@ description: Inspect whether signed decisions on a closed Jira work item are sti
 
 # Still Supported MCP Skill (`still-supported-mcp`)
 
-Still Supported exposes a native Atlassian Forge MCP server (`rovo:mcp` module key: `still-supported-mcp`, app ID: `a02e8917-1f2e-4737-a4d5-5a858b729799`) running 100% inside Atlassian Cloud (`Runs on Atlassian`, zero external egress).
+Still Supported exposes a native Atlassian Forge MCP server (`rovo:mcp` module key: `still-supported-mcp`, app ID: `a02e8917-1f2e-4737-a4d5-5a858b729799`) running 100% inside Atlassian Cloud (`Runs on Atlassian`).
 
 ## Core Epistemic Safety Invariant ("AI Inspects, Humans Sign")
 
-All three MCP tools are **strictly read-only (`actionVerb: GET`, 0 AI writes)** and execute under the signed-in user's Jira permissions:
+All three MCP tools are **strictly read-only (0 AI writes)** and execute under the signed-in user's Jira permissions:
 1. **Zero silent Jira writes**: MCP tools never transition Jira status, overwrite descriptions, or post unapproved comments.
 2. **Zero AI sign-offs**: MCP tools never record or renew supplier quality dispositions (`D6-effectiveness`, `D8`) or customer acceptances. Only an authenticated human reviewer inside Jira can sign a disposition on `@current` evidence.
-3. **Re-verifiable digests**: The audit summary carries a SHA-256 digest (`auditDigestSha256`), an explicit `releaseGate` (`CLEAR` or `BLOCKED`) on initialized cases, and `@version` citations.
+3. **Re-verifiable digests**: The audit summary carries a SHA-256 digest (`auditDigestSha256`), an explicit `releaseGate` (`CLEAR` or `BLOCKED`) on initialized cases, and `@version` citations. Digests are not portable across Jira languages: for the same case revision, an English-language and a French-language Jira account got different digests.
 
 ---
 
@@ -48,7 +48,7 @@ claude mcp add --transport http still-supported https://mcp.atlassian.com/forge/
 ### 1. `inspect-decision-support`
 Returns the complete epistemic support and release-gate projection for a Jira work item.
 - **Input**:
-  - `issueKey` (`string`, optional in Rovo Jira issue context; pass explicitly in external MCP clients, e.g. `"KAN-3"`).
+  - `issueKey` (`string`; pass explicitly in external MCP clients, e.g. `"KAN-3"`).
 - **Returns**:
   - `status`: `"ALL_DECISIONS_SUPPORTED"` | `"DECISIONS_REQUIRE_REVIEW"` | `"SUPPORT_WITHDRAWN_OR_REOPENED"` | `"UNINITIALIZED"` | `"CASE_ERASED"`
   - `releaseGate`: `"CLEAR"` | `"BLOCKED"` on an initialized case. It is `"BLOCKED"` both when evidence advances past signed citations (`DECISIONS_REQUIRE_REVIEW`) and after a reviewer signs `Withdraw support (scope no longer established)` or `Reopen closure review (prerequisite or scope broken)` (`SUPPORT_WITHDRAWN_OR_REOPENED`). It returns to `"CLEAR"` (`ALL_DECISIONS_SUPPORTED`) once a reviewer maintains both D6 and D8 on `@current`. **If `releaseGate` is missing from a response, treat the issue as NOT ASSESSED, never as clear.**
@@ -56,7 +56,7 @@ Returns the complete epistemic support and release-gate projection for a Jira wo
   - `decisions[]`: each supplier and customer decision with `review` (`"CURRENT"`, `"TO REVIEW"`, or `"CITES EARLIER VERSION"`), `basisComparison` (`citedVersion` vs `currentVersion`), `brokenPrerequisites` (e.g. `D6-effectiveness` breaking `D8`), and `currentDisposition`.
   - `changedEvidence[]`: multi-version records with SHA-256 digests and `quantitativeDrift` (`24 cartons -> 15 cartons (-37.5%)`).
   - `handover`: `{ status: "CURRENT" | "STALE" | "NOT_GENERATED", stale, snapshotRevision, currentRevision }`.
-  - `auditDigestSha256`: canonical SHA-256 digest of the ISO 13485 / IATF 16949 / SOC 2 Audit Pack.
+  - `auditDigestSha256`: canonical SHA-256 digest of the ISO 13485 / IATF 16949 / SOC 2 Audit Pack (not a certified mapping).
 
 ### 2. `diff-evidence-versions`
 Computes a deterministic word-level Longest Common Subsequence (LCS) redline diff and quantitative scope shift between the cited version and current version of an evidence record.
@@ -66,7 +66,7 @@ Computes a deterministic word-level Longest Common Subsequence (LCS) redline dif
 - **Returns**:
   - `fromVersion`, `toVersion`, `before` & `after` bodies + `sha256` digests.
   - `inlineRedline`: compact inline redline (`[-removed-]{+added+}`) optimized for LLM token efficiency.
-  - `quantitativeDrift`: `{ hasQuantitativeDrift, shiftCount, headline, shifts: [{ metric, before, after, delta, pctChange }] }` — cleanly separating editorial typo fixes (`0` numeric shifts) from quantitative scope contractions (`24 -> 15`, `-37.5%`).
+  - `quantitativeDrift`: `{ hasQuantitativeDrift, shiftCount, headline, shifts: [{ metric, before, after, delta, pctChange }] }` — cleanly separating edits with `0` numeric shifts (such as a typo fix) from quantitative scope contractions (`24 -> 15`, `-37.5%`).
 
 ### 3. `discover-teamwork-context`
 Lists the Jira work items linked to the issue, then queries Atlassian Teamwork Graph. When Teamwork Graph returns nothing usable, the tool answers from Jira links and reports `teamworkGraph.status: "fallback-jira-rest"`. That is what our fresh Jira-only test site returned on 5 December 2026. Report graph context only when the status is `"connected"`.
@@ -89,7 +89,7 @@ When a user asks *"Is KAN-3 still safe to ship / close?"* or *"What changed afte
 5. Report clearly:
    - Whether `releaseGate` is `CLEAR` or `BLOCKED` (distinguishing unreviewed `TO REVIEW` decisions from explicitly signed `WITHDRAWN / REOPENED` dispositions).
    - Whether historical customer acceptance (`CITES EARLIER VERSION`) predates the latest evidence.
-   - Exact quantitative shifts (`24 cartons -> 15 cartons (-37.5%)`) vs editorial-only revisions (`0` numeric shifts) and SHA-256 digests.
+   - Exact quantitative shifts (`24 cartons -> 15 cartons (-37.5%)`) vs revisions with `0` numeric shifts, and SHA-256 digests.
    - Remind the human reviewer to open the **Still Supported** cockpit in Jira (`Examine & Sign` tab) when a human disposition is needed.
 
 ---
